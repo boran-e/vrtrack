@@ -11,22 +11,18 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      GRADLE_OPTS: -Dorg.gradle.daemon=false
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Fix Encoding & Build APK
+      - name: Normalize files, create wrapper & build APK
         run: |
+          set -euo pipefail
           python3 - <<'EOF'
           from pathlib import Path
           exts = {".gradle", ".kts", ".xml", ".kt", ".properties", ".yml", ".yaml"}
@@ -38,12 +34,14 @@ jobs:
                   raw = raw.replace(b"\r\n", b"\n")
                   p.write_bytes(raw)
           EOF
+          grep -q "sdk.dir=" local.properties 2>/dev/null || echo "sdk.dir=/usr/local/lib/android/sdk" > local.properties
           gradle wrapper --gradle-version 8.7 --distribution-type bin --no-daemon
           chmod +x ./gradlew
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon --stacktrace assembleDebug
 
-      - name: Upload APK
+      - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: app-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
